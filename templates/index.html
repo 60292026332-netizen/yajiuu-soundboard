@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="野獣先輩">
+  <meta name="theme-color" content="#e94560">
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <title>🦁 野獣先輩サウンドボード</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:     #1a1a2e;
+      --panel:  #16213e;
+      --btn:    #0f3460;
+      --accent: #e94560;
+      --text:   #eaeaea;
+      --sub:    #888;
+      --radius: 14px;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Hiragino Sans", "Yu Gothic UI", sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overscroll-behavior: none;
+    }
+
+    /* ヘッダー */
+    header {
+      background: var(--accent);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      padding-top: max(14px, env(safe-area-inset-top));
+    }
+    header h1 { font-size: 1.05rem; font-weight: 700; flex: 1; }
+    .stop-btn {
+      background: rgba(0,0,0,0.25);
+      border: none; color: white;
+      font-size: 1.3rem;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* オフラインバナー */
+    #offline-banner {
+      display: none;
+      background: #333;
+      color: #aaa;
+      text-align: center;
+      font-size: 0.8rem;
+      padding: 6px;
+    }
+    #offline-banner.show { display: block; }
+
+    /* 音量 */
+    .vol-bar {
+      background: var(--panel);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+    }
+    .vol-bar input[type=range] { flex: 1; accent-color: var(--accent); }
+
+    /* キャッシュボタン */
+    .cache-bar {
+      background: var(--panel);
+      border-top: 1px solid #222;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--sub);
+    }
+    .cache-bar button {
+      background: var(--btn);
+      border: none; color: var(--text);
+      padding: 5px 14px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      white-space: nowrap;
+    }
+    #cache-status { flex: 1; }
+
+    /* グリッド */
+    main {
+      flex: 1;
+      padding: 12px;
+      padding-bottom: 80px; /* フッターに隠れないように余白 */
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px;
+      align-content: start;
+    }
+
+    /* サウンドボタン */
+    .sound-btn {
+      background: var(--btn);
+      border: none;
+      border-radius: var(--radius);
+      color: var(--text);
+      font-size: 0.92rem;
+      font-weight: 700;
+      font-family: inherit;
+      padding: 18px 10px;
+      min-height: 76px;
+      cursor: pointer;
+      position: relative;
+      text-align: center;
+      line-height: 1.4;
+      transition: background 0.1s, transform 0.08s;
+      -webkit-tap-highlight-color: transparent;
+      word-break: break-all;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .sound-btn:active  { background: #c73652; transform: scale(0.94); }
+    .sound-btn.playing { background: var(--accent); box-shadow: 0 0 18px rgba(233,69,96,0.55); }
+    .sound-btn.cached::after {
+      content: "📥";
+      position: absolute;
+      bottom: 5px; right: 7px;
+      font-size: 0.65rem;
+      opacity: 0.6;
+    }
+    .sound-btn .edit-icon {
+      position: absolute;
+      top: 5px; right: 7px;
+      font-size: 0.75rem;
+      opacity: 0.45;
+    }
+
+    /* 空 */
+    .empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      color: var(--sub);
+      padding: 60px 20px;
+      line-height: 2;
+    }
+
+    /* モーダル */
+    .modal-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.72);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: var(--panel);
+      border-radius: 16px;
+      padding: 24px 20px;
+      width: min(340px, 90vw);
+    }
+    .modal h2 { font-size: 1rem; margin-bottom: 12px; }
+    .modal input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid #444;
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 1rem;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      font-family: inherit;
+    }
+    .modal-btns { display: flex; gap: 8px; }
+    .modal-btns button {
+      flex: 1; padding: 10px;
+      border: none; border-radius: 8px;
+      font-size: 0.95rem; font-family: inherit; cursor: pointer;
+    }
+    .modal-btns .ok     { background: var(--accent); color: white; font-weight: 700; }
+    .modal-btns .cancel { background: #2d2d44; color: var(--text); }
+
+    /* ステータス */
+    footer {
+      background: var(--panel);
+      padding: 8px 16px;
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+      font-size: 0.8rem;
+      color: var(--sub);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<div id="offline-banner">📵 オフラインモード — キャッシュ済みのサウンドのみ再生可能</div>
+
+<header>
+  <span>🦁</span>
+  <h1>野獣先輩サウンドボード</h1>
+  <button class="stop-btn" onclick="stopAll()">⏹</button>
+</header>
+
+<div class="vol-bar">
+  <span>🔊</span>
+  <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8">
+  <span id="vol-label">80%</span>
+</div>
+
+<div class="cache-bar">
+  <span id="cache-status">📥 全サウンドをキャッシュするとオフラインでも使えます</span>
+  <button id="cache-btn" onclick="cacheAllSounds()">全部保存</button>
+</div>
+
+<main id="grid">
+  {% if sounds %}
+    {% for s in sounds %}
+    <button class="sound-btn"
+            data-filename="{{ s.filename }}"
+            data-label="{{ s.label }}"
+            oncontextmenu="openRename(this); return false;">
+      <span class="edit-icon">✎</span>
+      {{ s.label }}
+    </button>
+    {% endfor %}
+  {% else %}
+    <div class="empty">
+      sounds フォルダに MP3/WAV を入れて<br>サーバーを再起動してください
+    </div>
+  {% endif %}
+</main>
+
+<!-- リネームモーダル -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h2>ボタン名を変更</h2>
+    <input type="text" id="rename-input">
+    <div class="modal-btns">
+      <button class="cancel" onclick="closeModal()">キャンセル</button>
+      <button class="ok"     onclick="saveRename()">保存</button>
+    </div>
+  </div>
+</div>
+
+<footer id="status">ボタンをタップして再生 / 長押しで名前変更</footer>
+
+<script>
+// ── Service Worker 登録 ──────────────────────────────
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/static/sw.js")
+    .then(reg => console.log("SW registered:", reg.scope))
+    .catch(err => console.warn("SW error:", err));
+}
+
+// ── オフライン検出 ───────────────────────────────────
+function updateOnlineStatus() {
+  document.getElementById("offline-banner").classList.toggle("show", !navigator.onLine);
+}
+window.addEventListener("online",  updateOnlineStatus);
+window.addEventListener("offline", updateOnlineStatus);
+updateOnlineStatus();
+
+// ── 音量 ────────────────────────────────────────────
+const volSlider = document.getElementById("volume");
+const volLabel  = document.getElementById("vol-label");
+const savedVol  = localStorage.getItem("volume");
+if (savedVol !== null) volSlider.value = savedVol;
+volLabel.textContent = Math.round(volSlider.value * 100) + "%";
+volSlider.addEventListener("input", () => {
+  volLabel.textContent = Math.round(volSlider.value * 100) + "%";
+  localStorage.setItem("volume", volSlider.value);
+});
+
+// ── 再生 ────────────────────────────────────────────
+const playingAudios = [];
+
+function playSound(btn) {
+  const filename = btn.dataset.filename;
+  if (!filename) return;
+  const audio  = new Audio("/sounds/" + encodeURIComponent(filename));
+  audio.volume = parseFloat(volSlider.value);
+  playingAudios.push(audio);
+  btn.classList.add("playing");
+  audio.addEventListener("ended",  () => btn.classList.remove("playing"));
+  audio.addEventListener("error",  () => btn.classList.remove("playing"));
+  audio.play().catch(e => {
+    btn.classList.remove("playing");
+    document.getElementById("status").textContent = "⚠ 再生エラー: " + e.message;
+  });
+  document.getElementById("status").textContent = "▶ 再生中: " + btn.dataset.label;
+}
+
+// タッチ・クリック両対応でボタンにイベントを登録
+function bindSoundButtons() {
+  document.querySelectorAll(".sound-btn[data-filename]").forEach(btn => {
+    // 既に登録済みならスキップ
+    if (btn.dataset.bound) return;
+    btn.dataset.bound = "1";
+
+    let touchMoved = false;
+    let longPressTimer = null;
+
+    btn.addEventListener("touchstart", e => {
+      touchMoved = false;
+      longPressTimer = setTimeout(() => {
+        touchMoved = true; // 長押し扱いにしてclickを無効化
+        openRename(btn);
+      }, 500);
+    }, { passive: true });
+
+    btn.addEventListener("touchmove", () => {
+      touchMoved = true;
+      clearTimeout(longPressTimer);
+    }, { passive: true });
+
+    btn.addEventListener("touchend", e => {
+      clearTimeout(longPressTimer);
+      if (!touchMoved) {
+        e.preventDefault();
+        playSound(btn);
+      }
+    });
+
+    // PC用クリック
+    btn.addEventListener("click", () => playSound(btn));
+  });
+}
+
+function stopAll() {
+  playingAudios.forEach(a => { try { a.pause(); a.currentTime = 0; } catch(e){} });
+  playingAudios.length = 0;
+  document.querySelectorAll(".sound-btn.playing").forEach(b => b.classList.remove("playing"));
+  document.getElementById("status").textContent = "⏹ 停止しました";
+}
+
+// ── 全サウンドをキャッシュ ───────────────────────────
+async function cacheAllSounds() {
+  const btns     = document.querySelectorAll(".sound-btn[data-filename]");
+  const statusEl = document.getElementById("cache-status");
+
+  // caches API が使えない環境（HTTP）でも動くようにフォールバック
+  const useCache = ("caches" in window);
+  let cache = null;
+  if (useCache) {
+    try { cache = await caches.open("yajiuu-soundboard-v1"); } catch(e) {}
+  }
+
+  let done = 0;
+  statusEl.textContent = `📥 保存中… 0/${btns.length}`;
+
+  for (const btn of btns) {
+    const url = "/sounds/" + encodeURIComponent(btn.dataset.filename);
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        if (cache) await cache.put(url, res.clone());
+        btn.classList.add("cached");
+        done++;
+        statusEl.textContent = `📥 保存中… ${done}/${btns.length}`;
+      }
+    } catch(e) {
+      console.warn("cache failed:", btn.dataset.filename, e);
+    }
+  }
+
+  if (done === btns.length) {
+    statusEl.textContent = `✅ ${done}件保存完了！オフラインでも使えます`;
+  } else {
+    statusEl.textContent = `⚠ ${done}/${btns.length}件保存（HTTPSが必要な場合あり）`;
+  }
+}
+
+// 既キャッシュのボタンにマーク
+async function markCachedButtons() {
+  if (!("caches" in window)) return;
+  const cache = await caches.open("yajiuu-soundboard-v1");
+  const keys  = await cache.keys();
+  const cached = new Set(keys.map(r => decodeURIComponent(new URL(r.url).pathname.replace("/sounds/", ""))));
+  document.querySelectorAll(".sound-btn[data-filename]").forEach(btn => {
+    if (cached.has(btn.dataset.filename)) btn.classList.add("cached");
+  });
+}
+markCachedButtons();
+bindSoundButtons();
+
+// 「全部保存」ボタンのタッチ対応
+document.getElementById("cache-btn").addEventListener("touchend", e => {
+  e.preventDefault();
+  cacheAllSounds();
+});
+
+// ── リネーム ─────────────────────────────────────────
+let renameTarget = null;
+
+function openRename(btn) {
+  renameTarget = btn;
+  document.getElementById("rename-input").value = btn.dataset.label;
+  document.getElementById("modal").classList.add("show");
+  setTimeout(() => document.getElementById("rename-input").focus(), 100);
+}
+function closeModal() {
+  document.getElementById("modal").classList.remove("show");
+  renameTarget = null;
+}
+async function saveRename() {
+  if (!renameTarget) return;
+  const newLabel = document.getElementById("rename-input").value.trim();
+  if (!newLabel) return;
+  const res = await fetch("/api/rename", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ filename: renameTarget.dataset.filename, label: newLabel })
+  });
+  if ((await res.json()).ok) {
+    renameTarget.dataset.label = newLabel;
+    renameTarget.innerHTML = `<span class="edit-icon">✎</span>${newLabel}`;
+    if (renameTarget.classList.contains("cached"))
+      renameTarget.classList.add("cached");
+  }
+  closeModal();
+}
+document.getElementById("modal").addEventListener("click", e => {
+  if (e.target === document.getElementById("modal")) closeModal();
+});
+
+// ── 自動更新（オンライン時のみ）────────────────────────
+let knownCount = document.querySelectorAll(".sound-btn").length;
+setInterval(async () => {
+  if (!navigator.onLine) return;
+  try {
+    const res    = await fetch("/api/sounds");
+    const sounds = await res.json();
+    if (sounds.length !== knownCount) {
+      knownCount = sounds.length;
+      location.reload();
+    }
+  } catch(e) {}
+}, 5000);
+</script>
+</body>
+</html>
